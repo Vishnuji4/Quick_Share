@@ -146,3 +146,13 @@ def get_my_details_api(
         room_id=room_id,
         session_token=session_token
     )
+
+
+@app.patch("/room/chat-type")
+async def change_chat_type_api(data: data_models.ChangeChatTypeRequest):
+    return await router.change_chat_type_api(
+        room_id=data.room_id,
+        session_token=data.session_token,
+        chat_type=data.chat_type
+    )
+

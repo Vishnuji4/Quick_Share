@@ -166,6 +166,26 @@ Example:
     }
   ]
 }
+
+Change Chat Availability
+PATCH /room/chat-type
+
+Only the room admin can change this setting. Set `chat_type` to `false` to
+disable WebSocket messages for the room, or `true` to enable them. The value
+is stored in the room document and checked whenever a WebSocket message arrives.
+Connected clients also receive a `chat_status` WebSocket event when the setting
+changes, so they can disable or re-enable their message input immediately.
+
+Request:
+
+```json
+{
+  "room_id": "III999",
+  "session_token": "...",
+  "chat_type": false
+}
+```
+
 Delete Message
 DELETE /message/{message_id}?session_token={session_token}
 Permissions:

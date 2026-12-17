@@ -8,7 +8,7 @@ import db
 
 from bson import ObjectId
 from fastapi.encoders import jsonable_encoder
-
+from encryption import encrypt_message
 # ============================================================
 # GLOBAL ACTIVE CONNECTIONS
 # ============================================================
@@ -310,14 +310,18 @@ async def handle_chat_message(
 
         message_type = "file"
 
+
+    encrypted_data =encrypt_message(message_text) if message_text else None
+    
     message_data = {
 
         "room_id": room_id,
 
         "user_name": user_name,
 
-        "message": message_text,
+        # "message": encrypted_data,
 
+        "message": message_text,
         "file_id": file_id,
 
         "type": message_type,
@@ -339,7 +343,6 @@ async def handle_chat_message(
 
         "data": message_data
     })
-
     await broadcast_to_room(
         room_id,
         response

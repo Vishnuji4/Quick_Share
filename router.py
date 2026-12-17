@@ -4,6 +4,7 @@ from fastapi import HTTPException,UploadFile,Form
 from bson import ObjectId
 from fastapi.responses import Response
 import base64
+from encryption import decrypt_message
 from websocket_function import broadcast_to_room,notify_admin_promoted,broadcast_active_users,disconnect_user
 import json
 
@@ -43,7 +44,8 @@ def room(room_id, action
             "room_id": room_id,
             "created_by": user_name,
             "created_at": now,
-            "is_open": True
+            "is_open": True,
+            "chat_type": True
         }
 
         db.rooms_collection.insert_one(room_data)
@@ -186,14 +188,18 @@ def get_messages(room_id, session_token):
     message_list = []
 
     for message in messages:
-      message["_id"] = str(message["_id"])
-      message_list.append(message)
+
+        message["_id"] = str(message["_id"])
+
+        if message.get("message"):
+            message["message"] = decrypt_message(message["message"])
+
+        message_list.append(message)
 
     return {
-      "room_id": room_id,
-      "messages": message_list
+        "room_id": room_id,
+        "messages": message_list
     }
-
 
 
 def get_file(file_id: str, session_token: str):
@@ -712,4 +718,55 @@ def get_my_details(room_id: str, session_token: str):
         "user_type": user["user_type"],
         "joined_at": user["joined_at"],
         "session_token": user["session_token"]
+    }
+
+
+
+
+
+
+async def change_chat_type_api(room_id: str, session_token: str, chat_type: bool):
+    admin = db.user_collection.find_one({
+        "room_id": room_id,
+        "session_token": session_token,
+        "user_type": "admin",
+        "left_at": ""
+    })
+
+    if not admin:
+        raise HTTPException(
+            status_code=403,
+            detail="Only the current room admin can change the room chat type"
+        )
+
+    if not isinstance(chat_type, bool):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid chat type. Must be a boolean value"
+        )
+
+    result = db.rooms_collection.update_one(
+        {"room_id": room_id},
+        {"$set": {"chat_type": chat_type}}
+    )
+
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Room not found")
+
+    await broadcast_to_room(
+        room_id,
+        json.dumps({
+            "type": "chat_status",
+            "room_id": room_id,
+            "is_open": chat_type,
+            "chat_type": chat_type,
+            "changed_by": admin.get("user_name")
+        })
+    )
+
+    return {
+        "success": True,
+        "room_id": room_id,
+        "chat_type": chat_type,
+        "message": f"chat type changed to {chat_type} successfully"
     }
