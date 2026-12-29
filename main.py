@@ -31,7 +31,7 @@ async def upload_file(
     session_token: str = Form(..., min_length=1),
     filename: str = Form(..., min_length=1, max_length=255),
     content_type: str = Form(..., min_length=1),
-    file_data: str = Form(..., min_length=1)
+    file_data: UploadFile = File(...)
 ):
     return await router.upload_file(
         room_id,

@@ -18,7 +18,34 @@ ALLOWED_TYPES = {
     "video/mp4": 1024 * 1024 * 1024,
 }
 
+def check_user(room_id, session_token):
+    user = db.user_collection.find_one({
+        "room_id": room_id,
+        "session_token": session_token
+    })
 
+    if not user:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid room ID or session token"
+        )
+
+    return user
+
+def check_admin(room_id, session_token):
+    admin = db.user_collection.find_one({
+        "room_id": room_id,
+        "session_token": session_token,
+        "user_type": "admin"
+    })
+
+    if not admin:
+        raise HTTPException(
+            status_code=403,
+            detail="Only the current room admin can perform this action"
+        )
+
+    return admin
 
 def room(room_id, action 
         #  ,ip_address
@@ -118,19 +145,10 @@ async def upload_file(
     content_type,
     file_data
 ):
-    user = db.user_collection.find_one({
-        "room_id": room_id,
-        "session_token": session_token
-    })
-
-    if not user:
-        raise HTTPException(
-            status_code=401,
-            detail="Invalid session token"
-        )
+    user = check_user(room_id, session_token)
 
     try:
-        file_bytes = base64.b64decode(file_data)
+        file_bytes = await file_data.read()
     except Exception:
         raise HTTPException(
             status_code=400,
@@ -161,15 +179,7 @@ async def upload_file(
 
 def get_messages(room_id, session_token):
 
-    user = db.user_collection.find_one({
-        "room_id": room_id,
-        "session_token": session_token
-    })
-
-    if user is None:
-        return {
-            "message": "Invalid session"
-        }
+    user = check_user(room_id, session_token)
     
     messages = db.messages_collection.find(
         {
@@ -191,8 +201,8 @@ def get_messages(room_id, session_token):
 
         message["_id"] = str(message["_id"])
 
-        if message.get("message"):
-            message["message"] = decrypt_message(message["message"])
+        # if message.get("message"):
+        #     message["message"] = decrypt_message(message["message"])
 
         message_list.append(message)
 
@@ -243,16 +253,7 @@ def get_file(file_id: str, session_token: str):
 
 def room_out(room_id, session_token):
 
-    user = db.user_collection.find_one({
-        "room_id": room_id,
-        "session_token": session_token
-    })
-
-    if not user:
-        raise HTTPException(
-            status_code=401,
-            detail="Invalid room ID or session token"
-        )
+    user =check_user(room_id, session_token)
     
     if user.get("user_type") == "admin":
         raise HTTPException(
@@ -446,11 +447,7 @@ def download_file(file_id: str, session_token: str):
     )
 
 def get_room_users(room_id, session_token ):
-    admin = db.user_collection.find_one({
-        "room_id": room_id,
-        "session_token": session_token,
-        "user_type": "admin"
-    })
+    admin = check_admin(room_id, session_token)
 
     if not admin:
         raise HTTPException(
@@ -474,11 +471,7 @@ def get_room_users(room_id, session_token ):
 
 def transfer_admin(room_id, session_token, user_name):
 
-    admin = db.user_collection.find_one({
-        "room_id": room_id,
-        "session_token": session_token,
-        "user_type": "admin"
-    })
+    admin = check_admin(room_id, session_token)
 
     if not admin:
         raise HTTPException(
@@ -564,11 +557,7 @@ def transfer_admin(room_id, session_token, user_name):
 
 
 def delete_room(room_id: str, session_token: str):
-    admin = db.user_collection.find_one({
-        "room_id": room_id,
-        "session_token": session_token,
-        "user_type": "admin"
-    })
+    admin = check_admin(room_id, session_token)
 
     if not admin:
         raise HTTPException(
@@ -598,17 +587,7 @@ def delete_room(room_id: str, session_token: str):
 
 
 def change_room_type_api(room_id: str, session_token: str, new_type: bool):
-    admin = db.user_collection.find_one({
-        "room_id": room_id,
-        "session_token": session_token,
-        "user_type": "admin"
-    })
-
-    if not admin:
-        raise HTTPException(
-            status_code=403,
-            detail="Only the current room admin can change the room type"
-        )
+    admin = check_admin(room_id, session_token)
 
     if new_type not in [True, False]:
         raise HTTPException(
@@ -701,11 +680,7 @@ async def remove_user(room_id: str, session_token: str, user_name: str):
 
 
 def get_my_details(room_id: str, session_token: str):
-    user = db.user_collection.find_one({
-        "room_id": room_id,
-        "session_token": session_token
-    })
-
+    user = check_user(room_id, session_token)
     if not user:
         raise HTTPException(
             status_code=401,
@@ -726,18 +701,7 @@ def get_my_details(room_id: str, session_token: str):
 
 
 async def change_chat_type_api(room_id: str, session_token: str, chat_type: bool):
-    admin = db.user_collection.find_one({
-        "room_id": room_id,
-        "session_token": session_token,
-        "user_type": "admin",
-        "left_at": ""
-    })
-
-    if not admin:
-        raise HTTPException(
-            status_code=403,
-            detail="Only the current room admin can change the room chat type"
-        )
+    admin = check_admin(room_id, session_token)
 
     if not isinstance(chat_type, bool):
         raise HTTPException(
